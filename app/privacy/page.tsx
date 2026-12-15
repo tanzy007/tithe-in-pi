@@ -2,68 +2,53 @@ export default function PrivacyPolicy() {
   return (
     <main style={{ maxWidth: 720, margin: "0 auto", padding: "2rem 1.5rem", lineHeight: 1.6 }}>
       <h1>Privacy Policy</h1>
-      <p>Last updated: June 30, 2026</p>
+      <p>Last updated: December 15, 2026</p>
 
       <p>
-        Tithe in Pi ("the App") is a free, global directory connecting Pi Network
-        donors with churches and faith communities that accept Pi donations.
-        This Privacy Policy explains what information we collect and how it is used.
+        Tithe in Pi is a directory of churches that accept Pi. This page says what we store.
       </p>
 
-      <h2>What We Collect</h2>
+      <h2>Pi sign-in</h2>
       <p>
-        We collect your Pi Network username and unique user ID when you authenticate
-        through the Pi SDK. We do not collect your email address, phone number, or
-        any other personally identifying information unless you voluntarily provide
-        it when registering a church listing.
+        When you sign in with Pi, we receive your Pi username and user ID so the app can open.
+        We do not ask for your phone number.
+      </p>
+
+      <h2>Church email and PIN</h2>
+      <p>
+        If you register a church, we store the contact email you enter and send the verification
+        link only to that address. After you open the link, we email an onboarding PIN. We store
+        that PIN as a hash, not the PIN itself, and it expires after 7 days. The public directory
+        does not show the email or the PIN.
       </p>
 
       <h2>Payments</h2>
       <p>
-        All donations are sent directly from your Pi wallet to the recipient church's
-        Pi wallet via the Pi Network blockchain. Tithe in Pi does not custody, store,
-        or process any Pi cryptocurrency. We do not have access to your wallet or
-        private keys at any time.
+        A gift to a church goes from your Pi wallet to that church&apos;s Pi wallet. This app never
+        holds those funds.
+      </p>
+      <p>
+        You can optionally send 1 Pi to support Tithe in Pi. That payment uses the memo
+        &quot;Support Tithe in Pi&quot; and is separate from a gift to a church.
       </p>
 
-      <h2>Church Registration Data</h2>
+      <h2>What the directory shows</h2>
       <p>
-        If you register a church, we store the information you submit. The public
-        directory shows the church name, location, website, description, leader,
-        and Pi wallet address. Your contact email and onboarding PIN are used to
-        verify the listing and are not shown in the public directory.
+        A public listing shows the church name, location, description, leader, and Pi wallet
+        address. A church website opens only after you choose to leave Pi Browser.
       </p>
 
-      <h2>Data Sharing</h2>
+      <h2>Sharing</h2>
       <p>
-        We do not sell, rent, or share your personal information with third parties
-        for marketing purposes. Information may be shared with the Pi Network platform
-        as required to process authentication and payments.
+        We do not sell your information. Pi Network receives what it needs to sign you in and
+        to complete a Pi payment. Email us if you want a listing removed.
       </p>
 
-      <h2>Data Retention</h2>
-      <p>
-        We retain account and church registration data for as long as your listing
-        remains active. You may request deletion of your data at any time by
-        contacting us.
-      </p>
-
-      <h2>Children's Privacy</h2>
-      <p>
-        Tithe in Pi is not directed at children under 13, and we do not knowingly
-        collect personal information from children.
-      </p>
-
-      <h2>Changes to This Policy</h2>
-      <p>
-        We may update this Privacy Policy from time to time. Continued use of the
-        App after changes constitutes acceptance of the updated policy.
-      </p>
+      <h2>Children</h2>
+      <p>Tithe in Pi is not directed at children under 13.</p>
 
       <h2>Contact</h2>
-      <p>
-        For questions about this Privacy Policy, contact hello.titheinpi@gmail.com.
-      </p>
+      <p>Questions about this policy: hello.titheinpi@gmail.com.</p>
     </main>
   );
 }

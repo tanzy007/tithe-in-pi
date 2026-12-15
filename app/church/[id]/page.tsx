@@ -3,7 +3,8 @@ import type { TrustLevel } from "@/lib/supabase"
 import { TRUST_LEVEL_LABELS, TRUST_LEVEL_DESCRIPTIONS } from "@/lib/supabase"
 import { Navigation } from "@/components/navigation"
 import { DonateButton } from "@/components/donate-button"
-import { ArrowLeft, MapPin, Globe, Building2, Clock, ShieldCheck, Star, Wallet, FileText, User } from "lucide-react"
+import { ArrowLeft, MapPin, Building2, Clock, ShieldCheck, Star, Wallet, FileText, User } from "lucide-react"
+import { ChurchWebsiteLink } from "@/components/church-website-link"
 import Link from "next/link"
 import { ReportButton } from "@/components/report-button"
 import { notFound } from "next/navigation"
@@ -84,12 +85,7 @@ export default async function ChurchProfilePage({ params }: { params: Promise<{ 
                   <span>{[church.leader_title, church.leader_name].filter(Boolean).join(" ")}</span>
                 </div>
               )}
-              {church.website && (
-                <div className="flex items-center gap-2.5 text-sm">
-                  <Globe className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                  <a href={church.website} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline truncate">{church.website}</a>
-                </div>
-              )}
+              {church.website && <ChurchWebsiteLink url={church.website} />}
               {lastUpdated && (
                 <div className="flex items-center gap-2.5 text-xs text-muted-foreground pt-1">
                   <Clock className="w-3.5 h-3.5 flex-shrink-0" />
