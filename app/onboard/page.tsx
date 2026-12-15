@@ -1,14 +1,11 @@
 "use client"
-import React from "react"
 
-import { useState, useEffect } from "react"
-import { useSearchParams } from "next/navigation"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Navigation } from "@/components/navigation"
-import { getSupabase } from "@/lib/supabase"
-import type { Church, TrustLevel } from "@/lib/supabase"
+import type { OnboardingChurch, TrustLevel } from "@/lib/supabase"
 import { TRUST_LEVEL_LABELS, TRUST_LEVEL_DESCRIPTIONS } from "@/lib/supabase"
 import { ArrowLeft, Check, Clock, Shield, ShieldCheck, Star, Wallet, FileText, Lock } from "lucide-react"
 import Link from "next/link"
@@ -21,18 +18,27 @@ const TRUST_COLORS: Record<TrustLevel, string> = {
   highly_verified: "bg-purple-50 text-purple-700 border-purple-200",
 }
 
-export default function OnboardPage() {
-  const searchParams = useSearchParams()
-  const churchIdFromUrl = searchParams.get("id")
+async function postOnboard<T>(url: string, body: Record<string, unknown>): Promise<T> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(payload.error || "Request failed")
+  }
+  return payload as T
+}
 
+export default function OnboardPage() {
   const [pinEntry, setPinEntry] = useState("")
+  const [recoveryEmail, setRecoveryEmail] = useState("")
   const [pinError, setPinError] = useState("")
   const [pinVerified, setPinVerified] = useState(false)
-  const [pinChurch, setPinChurch] = useState<Church | null>(null)
+  const [pinChurch, setPinChurch] = useState<OnboardingChurch | null>(null)
   const [pinLoading, setPinLoading] = useState(false)
 
-  const [churches, setChurches] = useState<Church[]>([])
-  const [selectedChurch, setSelectedChurch] = useState("")
   const [walletAddress, setWalletAddress] = useState("")
   const [leaderName, setLeaderName] = useState("")
   const [leaderTitle, setLeaderTitle] = useState("")
@@ -45,81 +51,55 @@ export default function OnboardPage() {
   const [resendLoading, setResendLoading] = useState(false)
   const [resendSuccess, setResendSuccess] = useState("")
 
-  useEffect(() => {
-    if (pinVerified && pinChurch) {
-      loadChurches()
-    }
-  }, [pinVerified])
-
   const verifyPin = async () => {
-    if (!pinEntry || pinEntry.length < 4) {
-      setPinError("Please enter your PIN")
+    if (!/^\d{8}$/.test(pinEntry.trim())) {
+      setPinError("Enter the 8-digit PIN from your email")
       return
     }
     setPinLoading(true)
     setPinError("")
     try {
-      const supabase = getSupabase()
-      const { data, error } = await supabase
-        .from("churches")
-        .select("*")
-        .eq("onboard_pin", pinEntry.trim())
-        .single()
-
-      if (error || !data) {
-        setPinError("Invalid PIN. Please contact hello.titheinpi@gmail.com if you need help.")
-        setPinLoading(false)
-        return
-      }
-
-      setPinChurch(data)
+      const payload = await postOnboard<{ church: OnboardingChurch }>("/api/onboard/verify", {
+        pin: pinEntry.trim(),
+      })
+      setPinChurch(payload.church)
       setPinVerified(true)
-      setSelectedChurch(data.id)
-      prefillChurch(data)
-    } catch (e) {
-      setPinError("Something went wrong. Please try again.")
+      prefillChurch(payload.church)
+    } catch (error) {
+      setPinError(error instanceof Error ? error.message : "Invalid PIN. Please contact hello.titheinpi@gmail.com if you need help.")
     } finally {
       setPinLoading(false)
     }
   }
 
   const resendPin = async () => {
-    if (!pinEntry || pinEntry.length < 4) {
-      setResendSuccess("")
+    if (!recoveryEmail.trim()) {
+      setPinError("Enter the email you registered with.")
       return
     }
     setResendLoading(true)
+    setPinError("")
     try {
       const response = await fetch("/api/resend-pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin: pinEntry.trim() }),
+        body: JSON.stringify({ email: recoveryEmail.trim() }),
       })
-
+      const payload = await response.json().catch(() => ({}))
       if (!response.ok) {
-        setPinError("Could not resend PIN. Please check your PIN and try again.")
-        setResendLoading(false)
+        setPinError(payload.error || "Could not send that email. Please try again.")
         return
       }
-
-      setResendSuccess("PIN resent! Check your email.")
-      setTimeout(() => setResendSuccess(""), 4000)
-    } catch (e) {
+      setResendSuccess(payload.message || "If that email is on a listing, we sent a message.")
+      setTimeout(() => setResendSuccess(""), 6000)
+    } catch {
       setPinError("Something went wrong. Please try again.")
     } finally {
       setResendLoading(false)
     }
   }
 
-  const loadChurches = async () => {
-    const supabase = getSupabase()
-    const { data } = await supabase.from("churches").select("*").order("created_at", { ascending: false })
-    if (data) {
-      setChurches(data)
-    }
-  }
-
-  const prefillChurch = (church: Church) => {
+  const prefillChurch = (church: OnboardingChurch) => {
     setWalletAddress(church.wallet_address || "")
     setLeaderName(church.leader_name || "")
     setLeaderTitle(church.leader_title || "")
@@ -132,60 +112,52 @@ export default function OnboardPage() {
     if (!walletConfirmChecked) { setError("Please confirm the wallet address is correct"); return }
     setLoading(true); setError(""); setSuccess("")
     try {
-      const supabase = getSupabase()
-      const currentChurch = churches.find(c => c.id === selectedChurch)
-      const newTrustLevel = currentChurch?.trust_level === "listed" ? "pi_ready" : currentChurch?.trust_level
-      const { error: updateError } = await supabase.from("churches").update({
-        wallet_address: walletAddress.trim(),
-        trust_level: newTrustLevel,
-        last_updated: new Date().toISOString(),
-      }).eq("id", selectedChurch)
-      if (updateError) throw updateError
+      const payload = await postOnboard<{ church: OnboardingChurch }>("/api/onboard/wallet", {
+        pin: pinEntry.trim(),
+        walletAddress: walletAddress.trim(),
+        confirmed: walletConfirmChecked,
+      })
+      setPinChurch(payload.church)
       setSuccess("Wallet address saved successfully!")
-      loadChurches()
     } catch (err) {
-      setError("Failed to save wallet address. Please try again.")
+      setError(err instanceof Error ? err.message : "Failed to save wallet address. Please try again.")
     } finally { setLoading(false) }
   }
 
-  const [verificationLink, setVerificationLink] = React.useState("")
-  const [verificationMethod, setVerificationMethod] = React.useState("")
+  const [verificationLink, setVerificationLink] = useState("")
+  const [verificationMethod, setVerificationMethod] = useState("")
 
   const handleSubmitVerification = async () => {
     if (!verificationMethod) { setError("Please select where you posted your wallet address."); return }
     if (!verificationLink.trim()) { setError("Please paste a link to where you posted your wallet address."); return }
     setLoading(true); setError(""); setSuccess("")
     try {
-      const supabase = getSupabase()
-      const { error: updateError } = await supabase.from("churches").update({
-        trust_level: "pending",
-        verification_method: verificationMethod,
-        verification_link: verificationLink.trim(),
-        last_updated: new Date().toISOString(),
-      }).eq("id", selectedChurch)
-      if (updateError) throw updateError
+      const payload = await postOnboard<{ church: OnboardingChurch }>("/api/onboard/verification", {
+        pin: pinEntry.trim(),
+        method: verificationMethod,
+        link: verificationLink.trim(),
+      })
+      setPinChurch(payload.church)
       setSuccess("Verification proof submitted! We'll review and update your status within a few days.")
-      loadChurches()
     } catch (err) {
-      setError("Failed to submit verification. Please try again.")
+      setError(err instanceof Error ? err.message : "Failed to submit verification. Please try again.")
     } finally { setLoading(false) }
   }
 
   const handleUpdateProfile = async () => {
     setLoading(true); setError(""); setSuccess("")
     try {
-      const supabase = getSupabase()
-      const { error: updateError } = await supabase.from("churches").update({
-        leader_name: leaderName || null,
-        leader_title: leaderTitle || null,
-        charity_number: charityNumber || null,
-        physical_address: physicalAddress || null,
-        last_updated: new Date().toISOString(),
-      }).eq("id", selectedChurch)
-      if (updateError) throw updateError
+      const payload = await postOnboard<{ church: OnboardingChurch }>("/api/onboard/profile", {
+        pin: pinEntry.trim(),
+        leaderName,
+        leaderTitle,
+        charityNumber,
+        physicalAddress,
+      })
+      setPinChurch(payload.church)
       setSuccess("Profile updated successfully!")
     } catch (err) {
-      setError("Failed to update profile. Please try again.")
+      setError(err instanceof Error ? err.message : "Failed to update profile. Please try again.")
     } finally { setLoading(false) }
   }
 
@@ -210,8 +182,9 @@ export default function OnboardPage() {
                 <Label htmlFor="pin">Your PIN</Label>
                 <Input
                   id="pin"
-                  type="number"
-                  placeholder="Enter your PIN"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="8-digit PIN"
                   value={pinEntry}
                   onChange={e => setPinEntry(e.target.value)}
                   className="text-center text-lg tracking-widest mt-1"
@@ -225,14 +198,27 @@ export default function OnboardPage() {
                 {pinLoading ? "Verifying..." : "Access Onboarding"}
               </Button>
 
-              <Button 
-                variant="outline" 
-                className="w-full h-10" 
-                onClick={resendPin} 
-                disabled={resendLoading || !pinEntry}
-              >
-                {resendLoading ? "Sending..." : "📧 Resend PIN to Email"}
-              </Button>
+              <div className="pt-4 border-t border-border space-y-3">
+                <Label htmlFor="recovery-email">Email me a new PIN</Label>
+                <Input
+                  id="recovery-email"
+                  type="email"
+                  placeholder="The email you registered with"
+                  value={recoveryEmail}
+                  onChange={e => setRecoveryEmail(e.target.value)}
+                />
+                <Button
+                  variant="outline"
+                  className="w-full h-10"
+                  onClick={resendPin}
+                  disabled={resendLoading || !recoveryEmail.trim()}
+                >
+                  {resendLoading ? "Sending..." : "Email me a new PIN"}
+                </Button>
+                <p className="text-xs text-muted-foreground text-center">
+                  If that address is on a listing, we send a new PIN or a verification link. Check your inbox and spam folder.
+                </p>
+              </div>
 
               <p className="text-xs text-muted-foreground text-center">
                 If you don't see the email, check your spam folder or contact{" "}
@@ -246,7 +232,7 @@ export default function OnboardPage() {
     )
   }
 
-  const currentChurch = churches.find(c => c.id === selectedChurch) || pinChurch
+  const currentChurch = pinChurch
 
   return (
     <>

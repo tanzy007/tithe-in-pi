@@ -23,10 +23,7 @@ CREATE INDEX IF NOT EXISTS idx_churches_last_updated ON churches(last_updated);
 -- Trust level sort order helper (for reference):
 -- highly_verified = 1, verified = 2, pending = 3, pi_ready = 4, listed = 5
 
--- RLS Policies (run these if RLS is enabled on your table)
--- Allow anyone to read churches
-CREATE POLICY IF NOT EXISTS "Allow public read" ON churches FOR SELECT TO anon USING (true);
--- Allow anyone to insert (registration)
-CREATE POLICY IF NOT EXISTS "Allow public insert" ON churches FOR INSERT TO anon WITH CHECK (true);
--- Allow anyone to update (onboarding) - lock this down later with auth
-CREATE POLICY IF NOT EXISTS "Allow public update" ON churches FOR UPDATE TO anon USING (true) WITH CHECK (true);
+-- Row Level Security is defined in scripts/004_security_lockdown.sql.
+-- Do not recreate the old anon SELECT/INSERT/UPDATE policies. They let anyone
+-- rewrite a church wallet and read onboarding PINs. 004 drops them if they
+-- were already applied.

@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Flag } from "lucide-react"
-import { getSupabase } from "@/lib/supabase"
 
 export function ReportButton({ churchId, churchName }: { churchId: string; churchName: string }) {
   const [open, setOpen] = useState(false)
@@ -11,21 +10,27 @@ export function ReportButton({ churchId, churchName }: { churchId: string; churc
   const [email, setEmail] = useState("")
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   const handleSubmit = async () => {
     if (!reason) return
     setLoading(true)
+    setFailed(false)
     try {
-      const supabase = getSupabase()
-      await supabase.from("church_reports").insert([{
-        church_id: churchId,
-        reason,
-        details: details || null,
-        reporter_email: email || null,
-      }])
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          churchId,
+          reason,
+          details: details || null,
+          email: email || null,
+        }),
+      })
+      if (!response.ok) throw new Error("report failed")
       setDone(true)
-    } catch (e) {
-      // fail silently
+    } catch {
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -83,6 +88,8 @@ export function ReportButton({ churchId, churchName }: { churchId: string; churc
         type="email"
         className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background"
       />
+
+      {failed && <p className="text-sm text-destructive">Could not submit that report. Please try again.</p>}
 
       <div className="flex gap-2">
         <button

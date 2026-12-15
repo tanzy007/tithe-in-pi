@@ -28,9 +28,10 @@ export default function PrivacyPolicy() {
 
       <h2>Church Registration Data</h2>
       <p>
-        If you register a church, we store the information you submit (church name,
-        location, Pi wallet address, and contact details) so it can be displayed in
-        our public directory.
+        If you register a church, we store the information you submit. The public
+        directory shows the church name, location, website, description, leader,
+        and Pi wallet address. Your contact email and onboarding PIN are used to
+        verify the listing and are not shown in the public directory.
       </p>
 
       <h2>Data Sharing</h2>
@@ -61,3 +62,8 @@ export default function PrivacyPolicy() {
 
       <h2>Contact</h2>
       <p>
+        For questions about this Privacy Policy, contact hello.titheinpi@gmail.com.
+      </p>
+    </main>
+  );
+}

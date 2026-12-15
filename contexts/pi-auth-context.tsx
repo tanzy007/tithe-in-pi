@@ -232,16 +232,19 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
           transaction?: { txid: string };
         };
         const txid = p.transaction?.txid ?? null;
+        const path = txid ? "/api/payments/complete" : "/api/payments/approve";
+        const payload = txid
+          ? { paymentId: p.identifier, txid }
+          : { paymentId: p.identifier };
 
         try {
-          const res = await fetch("/api/payments/complete", {
+          await fetch(path, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ paymentId: p.identifier, txid }),
+            body: JSON.stringify(payload),
           });
-          console.log("Complete fetch status:", res.status);
-        } catch (e) {
-          console.error("Failed to resolve incomplete payment:", e);
+        } catch {
+          console.error("Failed to resolve incomplete payment");
         }
       }
     );

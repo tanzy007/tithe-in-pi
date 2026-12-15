@@ -21,6 +21,7 @@ export function getSupabase() {
 
 export type TrustLevel = 'listed' | 'pi_ready' | 'pending' | 'verified' | 'highly_verified'
 
+/** Columns exposed by public.public_churches. No email, PIN, or verification secrets. */
 export type Church = {
   id: string
   name: string
@@ -28,26 +29,22 @@ export type Church = {
   city: string
   country: string
   website: string | null
-  email: string
   description: string | null
   wallet_address: string | null
-  kyb_status: boolean
-  onboarding_step: number
-  onboarding_completed: boolean
-  created_at: string
-  // Trust level system
   trust_level: TrustLevel
   wallet_confirmed: boolean
-  verification_method: string | null
   leader_name: string | null
   leader_title: string | null
+  last_updated: string | null
+  created_at: string
+}
+
+/** Returned by the onboarding API after a PIN check. Still has no PIN or email. */
+export type OnboardingChurch = Church & {
   charity_number: string | null
   physical_address: string | null
-  last_updated: string | null
-  // Email verification & PIN
-  email_verified: boolean
-  email_verified_at: string | null
-  onboard_pin: string | null
+  verification_method: string | null
+  verification_link: string | null
 }
 
 export const TRUST_LEVEL_ORDER: Record<TrustLevel, number> = {
