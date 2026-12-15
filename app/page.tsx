@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Navigation } from "@/components/navigation"
 import { BookOpen, KeyRound } from "lucide-react"
 import { SupportButton } from "@/components/support-button"
+import { WelcomeGiftCard } from "@/components/welcome-gift-card"
 
 export default function HomePage() {
   return (
@@ -65,6 +66,7 @@ export default function HomePage() {
               All donations go directly to the church Pi wallet. No payment information is stored or handled by this platform.
             </p>
           </div>
+          <WelcomeGiftCard />
           {/* Support section */}
           <div className="mt-6 p-4 bg-muted/30 border border-border rounded-xl text-center">
             <p className="text-sm font-medium mb-1">Support Tithe in Pi</p>
