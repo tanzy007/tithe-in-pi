@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Tithe in Pi — Admin</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -158,7 +157,7 @@
           <button class="btn btn-gold" onclick="loadAll()">↻ Refresh</button>
         </div>
         <table>
-          <thead><tr><th>Church</th><th>Location</th><th>Trust</th><th>PIN</th><th>Registered</th></tr></thead>
+          <thead><tr><th>Church</th><th>Location</th><th>Trust</th><th>PIN status</th><th>Registered</th></tr></thead>
           <tbody id="churches-tbody"><tr><td colspan="5" style="color:var(--muted); text-align:center;">Loading...</td></tr></tbody>
         </table>
       </div>
@@ -198,31 +197,71 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const ADMIN_PASSWORD = 'titheadmin0711'
-const SUPABASE_URL = 'https://olfuqxvmcbuohdyyuvyh.supabase.co'
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9sZnVxeHZtY2J1b2hkeXl1dnloIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQxOTkxMTQsImV4cCI6MjA3OTc3NTExNH0.GaSoAA02WPBl732kzWTSRb6LQFyXbiRRKmAWX78i-mA'
-
-const { createClient } = supabase
-const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-
 let allChurches = []
 let currentChurch = null
 
-function login() {
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, function (ch) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]
+  })
+}
+
+function safeUrl(url) {
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.href
+  } catch (e) {}
+  return ''
+}
+
+async function api(path, options) {
+  const response = await fetch(path, Object.assign({ credentials: 'same-origin' }, options || {}))
+  const body = await response.json().catch(function () { return {} })
+  if (response.status === 401) {
+    showLogin()
+    throw new Error(body.error || 'Sign in required.')
+  }
+  if (!response.ok) throw new Error(body.error || 'Request failed')
+  return body
+}
+
+function showLogin() {
+  document.getElementById('app').style.display = 'none'
+  document.getElementById('login-screen').style.display = 'flex'
+}
+
+async function login() {
   const pw = document.getElementById('admin-password').value
-  if (pw === ADMIN_PASSWORD) {
+  const errorEl = document.getElementById('login-error')
+  errorEl.style.display = 'none'
+  try {
+    await api('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pw }),
+    })
+    document.getElementById('admin-password').value = ''
     document.getElementById('login-screen').style.display = 'none'
     document.getElementById('app').style.display = 'block'
     loadAll()
-  } else {
-    document.getElementById('login-error').style.display = 'block'
+  } catch (error) {
+    errorEl.textContent = error.message || 'Sign-in failed'
+    errorEl.style.display = 'block'
   }
 }
 
-function logout() {
-  document.getElementById('app').style.display = 'none'
-  document.getElementById('login-screen').style.display = 'flex'
+async function logout() {
+  try {
+    await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' })
+  } catch (e) {}
   document.getElementById('admin-password').value = ''
+  showLogin()
+}
+
+if (location.protocol === 'file:') {
+  const errorEl = document.getElementById('login-error')
+  errorEl.textContent = 'Open this panel on the site at /admin so sign-in can reach the server.'
+  errorEl.style.display = 'block'
 }
 
 function showSection(name, el) {
@@ -234,10 +273,20 @@ function showSection(name, el) {
   if (name === 'reports') loadReports()
 }
 
+function pinLabel(state) {
+  if (state === 'active') return 'Active'
+  if (state === 'expired') return 'Expired'
+  return 'Not set'
+}
+
 async function loadAll() {
-  const { data, error } = await db.from('churches').select('*').order('created_at', { ascending: false })
-  if (error) { showToast('Error loading churches: ' + error.message, 'error'); return; }
-  allChurches = data || []
+  try {
+    const body = await api('/api/admin/churches')
+    allChurches = body.churches || []
+  } catch (error) {
+    showToast(error.message || 'Error loading churches', 'error')
+    return
+  }
   document.getElementById('stat-total').textContent = allChurches.length
   document.getElementById('stat-pending').textContent = allChurches.filter(c => c.trust_level === 'pending').length
   document.getElementById('stat-verified').textContent = allChurches.filter(c => c.trust_level === 'verified' || c.trust_level === 'highly_verified').length
@@ -247,7 +296,7 @@ async function loadAll() {
 
 function badge(level) {
   const labels = { listed: 'Listed', pi_ready: 'Pi-Ready', pending: 'Pending', verified: 'Verified', highly_verified: 'Highly Verified' }
-  return '<span class="badge badge-' + level + '">' + (labels[level] || level) + '</span>'
+  return '<span class="badge badge-' + esc(level) + '">' + esc(labels[level] || level) + '</span>'
 }
 
 function fmtDate(d) {
@@ -262,11 +311,12 @@ function renderTable(churches) {
     return
   }
   tbody.innerHTML = churches.map(c => {
-    return '<tr onclick="openChurch(\'' + c.id + '\')">' +
-      '<td><div style="font-weight:600;">' + c.name + '</div><div style="font-size:11px; color:var(--muted);">' + (c.email || '') + '</div></td>' +
-      '<td style="color:var(--muted);">' + c.city + ', ' + c.country + '</td>' +
+    const pin = pinLabel(c.pin_state)
+    return '<tr onclick="openChurch(\'' + esc(c.id) + '\')">' +
+      '<td><div style="font-weight:600;">' + esc(c.name) + '</div><div style="font-size:11px; color:var(--muted);">' + esc(c.email || '') + '</div></td>' +
+      '<td style="color:var(--muted);">' + esc(c.city) + ', ' + esc(c.country) + '</td>' +
       '<td>' + badge(c.trust_level || 'listed') + '</td>' +
-      '<td style="font-family:monospace; font-size:12px; color:' + (c.onboard_pin ? 'var(--gold)' : 'var(--muted)') + ';">' + (c.onboard_pin || 'Not set') + '</td>' +
+      '<td style="font-size:12px; color:' + (c.pin_state === 'active' ? 'var(--gold)' : 'var(--muted)') + ';">' + esc(pin) + '</td>' +
       '<td style="color:var(--muted);">' + fmtDate(c.created_at) + '</td>' +
       '</tr>'
   }).join('')
@@ -290,23 +340,25 @@ function openChurch(id) {
   const c = currentChurch
   document.getElementById('modal-church-name').textContent = c.name
 
+  const website = safeUrl(c.website)
+  const proof = safeUrl(c.verification_link)
   let body = ''
   body += '<div style="margin-bottom:16px;">' + badge(c.trust_level || 'listed') + '</div>'
-  body += '<div class="detail-row"><div class="detail-label">Location</div><div class="detail-value">' + c.city + ', ' + c.country + '</div></div>'
-  body += '<div class="detail-row"><div class="detail-label">Email</div><div class="detail-value"><a href="mailto:' + c.email + '" style="color:var(--gold)">' + c.email + '</a></div></div>'
-  if (c.website) body += '<div class="detail-row"><div class="detail-label">Website</div><div class="detail-value"><a href="' + c.website + '" target="_blank" style="color:var(--gold)">' + c.website + '</a></div></div>'
-  if (c.denomination) body += '<div class="detail-row"><div class="detail-label">Denomination</div><div class="detail-value">' + c.denomination + '</div></div>'
-  if (c.description) body += '<div class="detail-row"><div class="detail-label">Description</div><div class="detail-value" style="color:var(--muted)">' + c.description + '</div></div>'
+  body += '<div class="detail-row"><div class="detail-label">Location</div><div class="detail-value">' + esc(c.city) + ', ' + esc(c.country) + '</div></div>'
+  body += '<div class="detail-row"><div class="detail-label">Email</div><div class="detail-value"><a href="mailto:' + esc(c.email) + '" style="color:var(--gold)">' + esc(c.email) + '</a></div></div>'
+  if (website) body += '<div class="detail-row"><div class="detail-label">Website</div><div class="detail-value"><a href="' + esc(website) + '" target="_blank" rel="noopener" style="color:var(--gold)">' + esc(website) + '</a></div></div>'
+  if (c.denomination) body += '<div class="detail-row"><div class="detail-label">Denomination</div><div class="detail-value">' + esc(c.denomination) + '</div></div>'
+  if (c.description) body += '<div class="detail-row"><div class="detail-label">Description</div><div class="detail-value" style="color:var(--muted)">' + esc(c.description) + '</div></div>'
   body += '<div class="divider"></div>'
-  body += '<div class="detail-row"><div class="detail-label">Wallet</div><div class="detail-value" style="font-family:monospace; font-size:12px;">' + (c.wallet_address || '<span style="color:var(--muted)">Not set</span>') + '</div></div>'
+  body += '<div class="detail-row"><div class="detail-label">Wallet</div><div class="detail-value" style="font-family:monospace; font-size:12px;">' + (c.wallet_address ? esc(c.wallet_address) : '<span style="color:var(--muted)">Not set</span>') + '</div></div>'
   body += '<div class="detail-row"><div class="detail-label">Confirmed</div><div class="detail-value">' + (c.wallet_confirmed ? '<span style="color:var(--green)">✅ Yes</span>' : '<span style="color:var(--muted)">No</span>') + '</div></div>'
-  body += '<div class="detail-row"><div class="detail-label">Verification</div><div class="detail-value">' + (c.verification_method || '<span style="color:var(--muted)">None</span>') + '</div></div>'
-  if (c.verification_link) {
-    body += '<div class="detail-row"><div class="detail-label">Proof Link</div><div class="detail-value"><a href="' + c.verification_link + '" target="_blank" style="color:var(--gold);word-break:break-all">' + c.verification_link + '</a></div></div>'
+  body += '<div class="detail-row"><div class="detail-label">Verification</div><div class="detail-value">' + (c.verification_method ? esc(c.verification_method) : '<span style="color:var(--muted)">None</span>') + '</div></div>'
+  if (proof) {
+    body += '<div class="detail-row"><div class="detail-label">Proof Link</div><div class="detail-value"><a href="' + esc(proof) + '" target="_blank" rel="noopener" style="color:var(--gold);word-break:break-all">' + esc(proof) + '</a></div></div>'
   }
-  if (c.leader_name) body += '<div class="detail-row"><div class="detail-label">Leader</div><div class="detail-value">' + (c.leader_title ? c.leader_title + ' ' : '') + c.leader_name + '</div></div>'
-  if (c.charity_number) body += '<div class="detail-row"><div class="detail-label">Charity No.</div><div class="detail-value">' + c.charity_number + '</div></div>'
-  if (c.physical_address) body += '<div class="detail-row"><div class="detail-label">Address</div><div class="detail-value">' + c.physical_address + '</div></div>'
+  if (c.leader_name) body += '<div class="detail-row"><div class="detail-label">Leader</div><div class="detail-value">' + esc((c.leader_title ? c.leader_title + ' ' : '') + c.leader_name) + '</div></div>'
+  if (c.charity_number) body += '<div class="detail-row"><div class="detail-label">Charity No.</div><div class="detail-value">' + esc(c.charity_number) + '</div></div>'
+  if (c.physical_address) body += '<div class="detail-row"><div class="detail-label">Address</div><div class="detail-value">' + esc(c.physical_address) + '</div></div>'
   body += '<div class="detail-row"><div class="detail-label">Registered</div><div class="detail-value">' + fmtDate(c.created_at) + '</div></div>'
   body += '<div class="detail-row"><div class="detail-label">Last Updated</div><div class="detail-value">' + fmtDate(c.last_updated) + '</div></div>'
   body += '<div class="divider"></div>'
@@ -315,8 +367,9 @@ function openChurch(id) {
   if (c.email_verified_at) {
     body += '<div class="detail-row"><div class="detail-label">Verified At</div><div class="detail-value">' + fmtDate(c.email_verified_at) + '</div></div>'
   }
-  body += '<div class="detail-row"><div class="detail-label">Current PIN</div><div class="detail-value" style="font-family:monospace; font-size:18px; font-weight:bold; color:var(--gold);">' + (c.onboard_pin || '<span style="color:var(--muted); font-size:13px; font-weight:normal;">Not set</span>') + '</div></div>'
-  body += '<div class="pin-row"><input id="pin-input" type="number" placeholder="Enter PIN to set (min 4 digits)" /><button class="btn btn-gold btn-sm" onclick="setPin()">Set PIN</button></div>'
+  body += '<div class="detail-row"><div class="detail-label">PIN</div><div class="detail-value">' + esc(pinLabel(c.pin_state)) + '</div></div>'
+  body += '<p style="color:var(--muted); font-size:12px; margin-bottom:10px;">PINs are stored as a hash. Setting a new one emails it to the church and replaces the old PIN.</p>'
+  body += '<div class="pin-row"><input id="pin-input" inputmode="numeric" placeholder="8-digit PIN" maxlength="8" /><button class="btn btn-outline btn-sm" onclick="suggestPin()">Generate</button><button class="btn btn-gold btn-sm" onclick="setPin()">Set PIN</button></div>'
   body += '<div class="divider"></div>'
   body += '<div class="section-label">Set Trust Level</div>'
   body += '<div class="trust-actions">'
@@ -336,68 +389,106 @@ function closeModal() {
   currentChurch = null
 }
 
+function suggestPin() {
+  const bytes = new Uint32Array(1)
+  crypto.getRandomValues(bytes)
+  const pin = String(10000000 + (bytes[0] % 90000000))
+  const input = document.getElementById('pin-input')
+  if (input) input.value = pin
+}
+
 async function setPin() {
   if (!currentChurch) return
   const pin = document.getElementById('pin-input').value.trim()
-  if (!pin || pin.length < 4) { showToast('Please enter a valid PIN (minimum 4 digits)', 'error'); return; }
-  const { error } = await db.from('churches').update({ onboard_pin: pin }).eq('id', currentChurch.id)
-  if (error) { showToast('Error: ' + error.message, 'error'); return; }
-  showToast('PIN set: ' + pin, 'success')
-  currentChurch.onboard_pin = pin
-  allChurches = allChurches.map(c => c.id === currentChurch.id ? { ...c, onboard_pin: pin } : c)
-  openChurch(currentChurch.id)
+  if (!/^\d{8}$/.test(pin)) { showToast('Enter an 8-digit PIN', 'error'); return; }
+  try {
+    const body = await api('/api/admin/churches/pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: currentChurch.id, pin }),
+    })
+    showToast(body.emailed ? 'PIN saved and emailed to the church' : 'PIN saved. Email could not be sent — share the PIN you just entered.', body.emailed ? 'success' : 'error')
+    const id = currentChurch.id
+    await loadAll()
+    openChurch(id)
+  } catch (error) {
+    showToast(error.message || 'Could not set PIN', 'error')
+  }
 }
 
 async function setTrust(level) {
   if (!currentChurch) return
-  const updates = { trust_level: level, last_updated: new Date().toISOString() }
-  if (level === 'verified' || level === 'highly_verified') updates.wallet_confirmed = true
-  const { error } = await db.from('churches').update(updates).eq('id', currentChurch.id)
-  if (error) { showToast('Error: ' + error.message, 'error'); return; }
-  showToast(currentChurch.name + ' updated to ' + level.replace('_', ' '), 'success')
-  closeModal()
-  loadAll()
+  const name = currentChurch.name
+  try {
+    await api('/api/admin/churches/trust', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: currentChurch.id, trust_level: level }),
+    })
+    showToast(name + ' updated to ' + level.replace('_', ' '), 'success')
+    closeModal()
+    loadAll()
+  } catch (error) {
+    showToast(error.message || 'Could not update trust', 'error')
+  }
 }
 
 async function removeChurch() {
   if (!currentChurch) return
   if (!confirm('Are you sure you want to remove "' + currentChurch.name + '"? This cannot be undone.')) return
-  const { error } = await db.from('churches').delete().eq('id', currentChurch.id)
-  if (error) { showToast('Error: ' + error.message, 'error'); return; }
-  showToast(currentChurch.name + ' removed', 'success')
-  closeModal()
-  loadAll()
+  const name = currentChurch.name
+  try {
+    await api('/api/admin/churches/remove', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: currentChurch.id }),
+    })
+    showToast(name + ' removed', 'success')
+    closeModal()
+    loadAll()
+  } catch (error) {
+    showToast(error.message || 'Could not remove church', 'error')
+  }
 }
 
 async function loadRequests() {
-  const { data, error } = await db.from('church_requests').select('*').order('created_at', { ascending: false })
   const el = document.getElementById('requests-list')
-  if (error) { el.innerHTML = '<div style="color:var(--red);">Error: ' + error.message + '</div>'; return; }
-  if (!data || !data.length) { el.innerHTML = '<div style="color:var(--muted);">No requests yet</div>'; return; }
-  el.innerHTML = data.map(r => {
-    return '<div class="request-card">' +
-      '<h3>' + r.church_name + '</h3>' +
-      '<div class="request-meta">' + r.city + ', ' + r.country + (r.website ? ' · <a href="' + r.website + '" target="_blank" style="color:var(--gold)">' + r.website + '</a>' : '') + '</div>' +
-      (r.requester_email ? '<div class="request-meta" style="margin-top:4px;">Requested by: ' + r.requester_email + '</div>' : '') +
-      '<div class="request-meta" style="margin-top:4px;">' + fmtDate(r.created_at) + '</div>' +
-      '</div>'
-  }).join('')
+  try {
+    const body = await api('/api/admin/requests')
+    const data = body.requests || []
+    if (!data.length) { el.innerHTML = '<div style="color:var(--muted);">No requests yet</div>'; return; }
+    el.innerHTML = data.map(r => {
+      const website = safeUrl(r.website)
+      return '<div class="request-card">' +
+        '<h3>' + esc(r.church_name) + '</h3>' +
+        '<div class="request-meta">' + esc(r.city) + ', ' + esc(r.country) + (website ? ' · <a href="' + esc(website) + '" target="_blank" rel="noopener" style="color:var(--gold)">' + esc(website) + '</a>' : '') + '</div>' +
+        (r.requester_email ? '<div class="request-meta" style="margin-top:4px;">Requested by: ' + esc(r.requester_email) + '</div>' : '') +
+        '<div class="request-meta" style="margin-top:4px;">' + fmtDate(r.created_at) + '</div>' +
+        '</div>'
+    }).join('')
+  } catch (error) {
+    el.innerHTML = '<div style="color:var(--red);">' + esc(error.message || 'Could not load requests') + '</div>'
+  }
 }
 
 async function loadReports() {
-  const { data, error } = await db.from('church_reports').select('*, churches(name)').order('created_at', { ascending: false })
   const el = document.getElementById('reports-list')
-  if (error) { el.innerHTML = '<div style="color:var(--red);">Error: ' + error.message + '</div>'; return; }
-  if (!data || !data.length) { el.innerHTML = '<div style="color:var(--muted);">No reports yet</div>'; return; }
-  el.innerHTML = data.map(r => {
-    return '<div class="request-card">' +
-      '<h3>' + (r.churches ? r.churches.name : 'Unknown church') + '</h3>' +
-      '<div class="request-meta">Reason: ' + r.reason.replace('_', ' ') + '</div>' +
-      (r.details ? '<div class="request-meta" style="margin-top:4px;">' + r.details + '</div>' : '') +
-      (r.reporter_email ? '<div class="request-meta" style="margin-top:4px;">Reporter: ' + r.reporter_email + '</div>' : '') +
-      '<div class="request-meta" style="margin-top:4px;">' + fmtDate(r.created_at) + '</div>' +
-      '</div>'
-  }).join('')
+  try {
+    const body = await api('/api/admin/reports')
+    const data = body.reports || []
+    if (!data.length) { el.innerHTML = '<div style="color:var(--muted);">No reports yet</div>'; return; }
+    el.innerHTML = data.map(r => {
+      return '<div class="request-card">' +
+        '<h3>' + esc(r.church_name || 'Unknown church') + '</h3>' +
+        '<div class="request-meta">Reason: ' + esc(String(r.reason || '').replace(/_/g, ' ')) + '</div>' +
+        (r.details ? '<div class="request-meta" style="margin-top:4px;">' + esc(r.details) + '</div>' : '') +
+        (r.reporter_email ? '<div class="request-meta" style="margin-top:4px;">Reporter: ' + esc(r.reporter_email) + '</div>' : '') +
+        '<div class="request-meta" style="margin-top:4px;">' + fmtDate(r.created_at) + '</div>' +
+        '</div>'
+    }).join('')
+  } catch (error) {
+    el.innerHTML = '<div style="color:var(--red);">' + esc(error.message || 'Could not load reports') + '</div>'
+  }
 }
 
 function showToast(msg, type) {

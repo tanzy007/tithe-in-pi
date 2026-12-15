@@ -53,19 +53,23 @@ export default function DirectoryPage() {
   const loadChurches = async () => {
     setIsLoading(true)
     const supabase = getSupabase()
-    const { data } = await supabase.from("churches").select("*")
-    if (data) {
-      const sorted = data.sort((a, b) => {
-        const aLevel = (a.trust_level || "listed") as TrustLevel
-        const bLevel = (b.trust_level || "listed") as TrustLevel
-        return TRUST_LEVEL_ORDER[aLevel] - TRUST_LEVEL_ORDER[bLevel]
-      })
-      setChurches(sorted)
-      setFilteredChurches(sorted)
-      setCities([...new Set(data.map((c) => c.city).filter(Boolean))].sort())
-      setCountries([...new Set(data.map((c) => c.country).filter(Boolean))].sort())
-      setDenominations([...new Set(data.map((c) => c.denomination).filter(Boolean))].sort())
+    const { data, error } = await supabase.from("public_churches").select("*")
+    if (error || !data) {
+      setChurches([])
+      setIsLoading(false)
+      return
     }
+    const rows = data as Church[]
+    const sorted = [...rows].sort((a, b) => {
+      const aLevel = (a.trust_level || "listed") as TrustLevel
+      const bLevel = (b.trust_level || "listed") as TrustLevel
+      return TRUST_LEVEL_ORDER[aLevel] - TRUST_LEVEL_ORDER[bLevel]
+    })
+    setChurches(sorted)
+    setFilteredChurches(sorted)
+    setCities([...new Set(rows.map((church) => church.city).filter(Boolean))].sort())
+    setCountries([...new Set(rows.map((church) => church.country).filter(Boolean))].sort())
+    setDenominations([...new Set(rows.map((church) => church.denomination).filter((value): value is string => Boolean(value)))].sort())
     setIsLoading(false)
   }
 

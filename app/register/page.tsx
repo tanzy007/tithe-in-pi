@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Navigation } from "@/components/navigation"
-import { getSupabase } from "@/lib/supabase"
 import { ArrowLeft, CheckCircle2 } from "lucide-react"
 import Link from "next/link"
 
@@ -17,6 +16,7 @@ export default function RegisterPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [emailSent, setEmailSent] = useState(true)
   const [error, setError] = useState("")
   const [formData, setFormData] = useState({
     name: "",
@@ -34,55 +34,23 @@ export default function RegisterPage() {
     setError("")
 
     try {
-      const supabase = getSupabase()
-
-      // Check for duplicate church
-      const { data: existing } = await supabase
-        .from("churches")
-        .select("id")
-        .ilike("name", formData.name.trim())
-        .ilike("city", formData.city.trim())
-        .ilike("country", formData.country.trim())
-        .limit(1)
-
-      if (existing && existing.length > 0) {
-        setError("A church with this name in this city and country is already registered. If this is your church, use the Onboarding page to access your listing.")
-        setLoading(false)
-        return
+      const response = await fetch("/api/churches/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...formData,
+          name: formData.name.trim(),
+          city: formData.city.trim(),
+          country: formData.country.trim(),
+          email: formData.email.trim(),
+        }),
+      })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(payload.error || "Failed to register church")
       }
 
-      const { data, error: insertError } = await supabase.from("churches").insert([{
-        ...formData,
-        name: formData.name.trim(),
-        city: formData.city.trim(),
-        country: formData.country.trim(),
-        email: formData.email.trim(),
-        trust_level: "listed",
-        wallet_confirmed: false,
-        email_verified: false,
-        last_updated: new Date().toISOString(),
-      }]).select()
-
-      if (insertError) throw insertError
-
-      // Send verification email with PIN
-      if (data && data.length > 0) {
-        const churchId = data[0].id
-        const verifyResponse = await fetch('/api/verify-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            churchId,
-            email: formData.email.trim(),
-          }),
-        })
-
-        if (!verifyResponse.ok) {
-          console.error('Failed to send PIN email')
-          // Don't fail registration if email fails - user can request resend
-        }
-      }
-
+      setEmailSent(payload.emailSent !== false)
       setSuccess(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to register church")
@@ -113,7 +81,9 @@ export default function RegisterPage() {
             <div className="bg-card border border-border rounded-xl p-5 text-left mb-6">
               <p className="text-sm font-semibold mb-2">📬 Check your email</p>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                We've sent your onboarding PIN to <strong>{formData.email}</strong>. Check your inbox (and spam folder just in case). Use that PIN on the Onboarding page to add your Pi wallet and complete your listing.
+                {emailSent
+                  ? <>We sent a verification link to <strong>{formData.email}</strong>. Open it to confirm the address. We will then give you an onboarding PIN. Check your inbox and spam folder. The link expires in 48 hours.</>
+                  : <>Your listing was saved, but the verification email could not be sent to <strong>{formData.email}</strong>. On the onboarding page, use “Email me a new PIN” with that address to request the link again.</>}
               </p>
             </div>
             <Link href="/onboard" className="inline-flex items-center justify-center w-full h-12 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 transition-opacity">

@@ -3,7 +3,7 @@ import type { TrustLevel } from "@/lib/supabase"
 import { TRUST_LEVEL_LABELS, TRUST_LEVEL_DESCRIPTIONS } from "@/lib/supabase"
 import { Navigation } from "@/components/navigation"
 import { DonateButton } from "@/components/donate-button"
-import { ArrowLeft, MapPin, Globe, Mail, Building2, Clock, ShieldCheck, Star, Wallet, FileText, Flag, User } from "lucide-react"
+import { ArrowLeft, MapPin, Globe, Building2, Clock, ShieldCheck, Star, Wallet, FileText, User } from "lucide-react"
 import Link from "next/link"
 import { ReportButton } from "@/components/report-button"
 import { notFound } from "next/navigation"
@@ -18,8 +18,10 @@ const TRUST_BADGE_STYLES: Record<TrustLevel, string> = {
 
 export default async function ChurchProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound()
+
   const supabase = getSupabase()
-  const { data: church } = await supabase.from("churches").select("*").eq("id", id).single()
+  const { data: church } = await supabase.from("public_churches").select("*").eq("id", id).maybeSingle()
 
   if (!church) notFound()
 
@@ -80,12 +82,6 @@ export default async function ChurchProfilePage({ params }: { params: Promise<{ 
                 <div className="flex items-center gap-2.5 text-sm">
                   <User className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                   <span>{[church.leader_title, church.leader_name].filter(Boolean).join(" ")}</span>
-                </div>
-              )}
-              {church.email && (
-                <div className="flex items-center gap-2.5 text-sm">
-                  <Mail className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                  <a href={`mailto:${church.email}`} className="text-primary hover:underline truncate">{church.email}</a>
                 </div>
               )}
               {church.website && (

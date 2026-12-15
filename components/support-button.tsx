@@ -1,64 +1,72 @@
 "use client";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { usePiAuth } from "@/contexts/pi-auth-context";
+import { SUPPORT_PAYMENT } from "@/lib/support-payment";
 import { Heart } from "lucide-react";
 
 export function SupportButton() {
   const { isAuthenticated } = usePiAuth();
+  const [status, setStatus] = useState<string | null>(null);
 
   const handleDonate = () => {
-    console.log("Button clicked");
-    console.log("Window Pi:", typeof window.Pi);
-
     if (typeof window === "undefined" || !window.Pi) {
-      alert("Pi SDK not available");
+      setStatus("Open this page in Pi Browser to donate.");
       return;
     }
 
-    alert("Starting payment...");
+    setStatus("Waiting for Pi…");
 
     try {
       window.Pi.createPayment(
         {
-          amount: 1,
-          memo: "Support Tithe in Pi",
-          metadata: { type: "platform_support" },
+          amount: SUPPORT_PAYMENT.amount,
+          memo: SUPPORT_PAYMENT.memo,
+          metadata: { type: SUPPORT_PAYMENT.metadata.type },
         },
         {
           onReadyForServerApproval: async (paymentId: string) => {
-            alert("Approving: " + paymentId);
-            await fetch("/api/payments/approve", {
+            setStatus("Approving your 1 Pi gift…");
+            const response = await fetch("/api/payments/approve", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ paymentId }),
             });
+            if (!response.ok) {
+              setStatus("Payment could not be approved.");
+            }
           },
           onReadyForServerCompletion: async (paymentId: string, txid: string) => {
-            await fetch("/api/payments/complete", {
+            setStatus("Confirming your gift…");
+            const response = await fetch("/api/payments/complete", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ paymentId, txid }),
             });
+            setStatus(response.ok ? "Thank you for supporting Tithe in Pi." : "Payment could not be completed.");
           },
-          onCancel: (paymentId: string) => {
-            alert("Cancelled: " + paymentId);
+          onCancel: () => {
+            setStatus("Payment cancelled.");
           },
-          onError: (error: Error) => {
-            alert("Error: " + error.message);
+          onError: () => {
+            setStatus("Payment could not be started.");
           },
         }
       );
-    } catch (e) {
-      alert("createPayment threw: " + (e as Error).message);
+    } catch {
+      setStatus("Payment could not be started.");
     }
   };
 
   if (!isAuthenticated) return null;
 
   return (
-    <Button onClick={handleDonate} variant="outline" size="sm" className="gap-2">
-      <Heart className="w-4 h-4" />
-      Donate Pi
-    </Button>
+    <div className="space-y-2">
+      <Button onClick={handleDonate} variant="outline" size="sm" className="gap-2">
+        <Heart className="w-4 h-4" />
+        Donate Pi
+      </Button>
+      {status && <p className="text-xs text-muted-foreground">{status}</p>}
+    </div>
   );
 }

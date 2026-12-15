@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label"
 import { Navigation } from "@/components/navigation"
 import { ArrowLeft, CheckCircle2 } from "lucide-react"
 import Link from "next/link"
-import { getSupabase } from "@/lib/supabase"
 
 export default function RequestPage() {
   const [loading, setLoading] = useState(false)
@@ -31,19 +30,12 @@ export default function RequestPage() {
     setError("")
 
     try {
-      const supabase = getSupabase()
-      const { error: dbError } = await supabase
-        .from("church_requests")
-        .insert([{
-          church_name: formData.church_name,
-          city: formData.city,
-          country: formData.country,
-          website: formData.website || null,
-          requester_email: formData.your_email || null,
-          created_at: new Date().toISOString(),
-        }])
-
-      if (dbError) throw dbError
+      const response = await fetch("/api/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      })
+      if (!response.ok) throw new Error("request failed")
       setSuccess(true)
     } catch (err) {
       setError("Something went wrong. Please try again.")
