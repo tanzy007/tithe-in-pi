@@ -9,6 +9,7 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  serverExternalPackages: ["pi-backend", "stellar-sdk"],
 }
 
 export default nextConfig
